@@ -59,6 +59,7 @@ From then on: push to `main` → Deploy runs → worker updates at
 ## Requirements for a repo
 
 - It is a wrangler Worker (`wrangler.toml` at the root).
+- `package.json` **and `package-lock.json`** at the root (the deploy runs `npm ci`).
 - `package.json` with the gate script (if you set one).
 - Default branch `main`.
 - D1 migrations in `migrations/` (if you set `d1-database`).
