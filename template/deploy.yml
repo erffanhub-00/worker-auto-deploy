@@ -1,0 +1,22 @@
+# Caller file — copy to .github/workflows/deploy.yml in a Worker repo
+# (or onboard the repo with one run of setup.yml instead — see README.md)
+# Only change the gate and d1-database lines; leave the rest alone.
+
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    uses: erffanhub-00/worker-auto-deploy/.github/workflows/deploy-worker.yml@main
+    with:
+      node-version: '24'
+      # gate: command that must pass before deploy, e.g. "npm test".
+      # Delete this line if the repo has no tests or typecheck.
+      gate: npm test
+      # d1-database: D1 database name, only if the worker uses D1.
+      # Delete this line if the worker has no D1.
+      # d1-database: my-database
+    secrets: inherit
