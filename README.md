@@ -10,13 +10,27 @@ deploys itself. Onboarding a new repo takes one workflow run — no local setup,
 
 - **`deploy-worker.yml`** (reusable workflow) — the one deploy flow: checkout →
   Node 24 → `npm ci` → gate (tests/typecheck) → `wrangler d1 migrations apply`
-  → `wrangler deploy`. One deploy at a time per repo.
-- **`setup.yml`** (onboarding workflow) — you run it once per repo. It writes the
-  tiny caller file (`.github/workflows/deploy.yml`, ~10 lines) into the target repo,
-  sets its two Cloudflare secrets, and waits for the first Deploy run to go green.
+  → `wrangler deploy` → a soft smoke check that prints the live URL and its HTTP
+  status. One deploy at a time per repo.
+- **`setup.yml`** (onboarding workflow) — you run it once per repo. It first
+  verifies the target really is a wrangler Worker (`wrangler.toml` exists) and
+  that the gate command's npm script exists in its `package.json`, refusing
+  with a clear error otherwise. Then it writes the tiny caller file
+  (`.github/workflows/deploy.yml`, ~10 lines) into the target repo, sets its
+  two Cloudflare secrets, and waits for the first Deploy run to go green.
 - **`template/deploy.yml`** — the same caller file, for adding a repo by hand.
 
 After setup, every push to `main` in that repo deploys it automatically.
+
+## What it never touches
+
+- **Only repos you onboard.** Setup only ever touches the one repo named in its
+  input. A repo without the caller file is never deployed, never modified, and
+  never gets secrets.
+- **Only code changes deploy.** The caller triggers only on `src/**`,
+  `wrangler.toml`, the package files, and `migrations/` / `public/` / `tests/`
+  when the repo has them. A README-only push triggers nothing at all — no tests,
+  no migrations, no deploy.
 
 ## One-time setup (3 secrets in this repo)
 

@@ -1,12 +1,23 @@
 # Caller file — copy to .github/workflows/deploy.yml in a Worker repo
 # (or onboard the repo with one run of setup.yml instead — see README.md)
 # Only change the gate and d1-database lines; leave the rest alone.
+# The paths list means docs-only pushes (README etc.) trigger no deploy.
 
 name: Deploy
 
 on:
   push:
     branches: [main]
+    paths:
+      - 'src/**'
+      - 'wrangler.toml'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/deploy.yml'
+      # Add these lines only if the repo has the directory:
+      # - 'migrations/**'
+      # - 'public/**'
+      # - 'tests/**'
 
 jobs:
   deploy:
