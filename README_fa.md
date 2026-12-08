@@ -76,3 +76,16 @@
   عوضش کن.
 - هر ریپو کپی خودش از دو تا Secret کلودفلر رو داره، پس حذف یه ریپو از سیستم یعنی
   فقط پاک کردن فایل caller و Secretهاش.
+
+## لایسنس
+
+MIT — فایل [LICENSE](LICENSE) را ببینید.
+
+---
+
+## Me
+
+[![Telegram](https://img.shields.io/badge/Telegram-erffan__hub-blue?style=for-the-badge&logo=telegram)](https://t.me/erffan_hub)
+[![Twitter](https://img.shields.io/badge/Twitter-@Erffanhub__00-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/Erffanhub_00)
+[![Gist](https://img.shields.io/badge/Gist-Profile-000000?style=for-the-badge&logo=github)](https://gist.github.com/erffanhub-00)
+[![Github](https://img.shields.io/badge/Github-Profile-000000?style=for-the-badge&logo=github)](https://github.com/erffanhub-00)

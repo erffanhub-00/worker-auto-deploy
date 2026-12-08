@@ -76,3 +76,16 @@ Open the failed run in the repo's Actions tab — the failing step says why:
   or a chat. Rotate it if it ever leaks.
 - Each repo keeps its own copy of the two Cloudflare secrets, so removing a repo
   from the system is just deleting its caller file and its secrets.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
+
+---
+
+## Me
+
+[![Telegram](https://img.shields.io/badge/Telegram-erffan__hub-blue?style=for-the-badge&logo=telegram)](https://t.me/erffan_hub)
+[![Twitter](https://img.shields.io/badge/Twitter-@Erffanhub__00-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/Erffanhub_00)
+[![Gist](https://img.shields.io/badge/Gist-Profile-000000?style=for-the-badge&logo=github)](https://gist.github.com/erffanhub-00)
+[![Github](https://img.shields.io/badge/Github-Profile-000000?style=for-the-badge&logo=github)](https://github.com/erffanhub-00)
