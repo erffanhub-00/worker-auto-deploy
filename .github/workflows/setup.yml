@@ -1,0 +1,104 @@
+name: Setup auto-deploy for a repo
+
+# One-click onboarding: adds the tiny caller workflow to a target repo,
+# sets its Cloudflare secrets, and waits for its first Deploy run.
+# Run it from this repo's Actions tab (workflow_dispatch).
+#
+# One-time secrets in THIS repo (Settings -> Secrets and variables -> Actions):
+#   SETUP_GITHUB_TOKEN    classic PAT, scopes: repo + workflow
+#                         (writes the caller file and the secrets into the target repo)
+#   CLOUDFLARE_API_TOKEN  API token, Account: Workers Scripts Edit + D1 Edit,
+#                         scoped to your Cloudflare account
+#   CLOUDFLARE_ACCOUNT_ID your Cloudflare account ID
+#
+# The target repo must already exist and use `main` as its default branch.
+
+on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        description: 'Target repo, e.g. erffanhub-00/my-worker'
+        required: true
+        type: string
+      gate:
+        description: 'Gate command, blank = no gate (e.g. npm test)'
+        required: false
+        default: 'npm test'
+        type: string
+      d1-database:
+        description: 'D1 database name, blank = this worker has no D1'
+        required: false
+        default: ''
+        type: string
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate input
+        run: |
+          case "${{ inputs.repo }}" in
+            */*) ;;
+            *) echo "repo must be owner/name, e.g. erffanhub-00/my-worker"; exit 1 ;;
+          esac
+
+      - name: Add caller file and secrets
+        env:
+          GH_TOKEN: ${{ secrets.SETUP_GITHUB_TOKEN }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TARGET_REPO: ${{ inputs.repo }}
+          GATE: ${{ inputs.gate }}
+          D1: ${{ inputs.d1-database }}
+        run: |
+          set -euo pipefail
+          rm -rf target
+          git clone --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${TARGET_REPO}.git" target
+          cd target
+          git config user.name "worker-auto-deploy"
+          git config user.email "worker-auto-deploy@users.noreply.github.com"
+          mkdir -p .github/workflows
+          {
+            echo "name: Deploy"
+            echo ""
+            echo "on:"
+            echo "  push:"
+            echo "    branches: [main]"
+            echo ""
+            echo "jobs:"
+            echo "  deploy:"
+            echo "    uses: erffanhub-00/worker-auto-deploy/.github/workflows/deploy-worker.yml@main"
+            echo "    with:"
+            echo "      node-version: '24'"
+            if [ -n "$GATE" ]; then echo "      gate: $GATE"; fi
+            if [ -n "$D1" ]; then echo "      d1-database: $D1"; fi
+            echo "    secrets: inherit"
+          } > .github/workflows/deploy.yml
+          git add .github/workflows/deploy.yml
+          git commit -m "Add auto-deploy workflow" || echo "caller file unchanged"
+          git push origin main
+          echo "NEW_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          cd ..
+          gh secret set CLOUDFLARE_API_TOKEN --repo "$TARGET_REPO" --body "$CF_TOKEN"
+          gh secret set CLOUDFLARE_ACCOUNT_ID --repo "$TARGET_REPO" --body "$CF_ACCOUNT"
+          echo "Caller file pushed and secrets set."
+
+      - name: Wait for the first Deploy run
+        env:
+          GH_TOKEN: ${{ secrets.SETUP_GITHUB_TOKEN }}
+          TARGET_REPO: ${{ inputs.repo }}
+        run: |
+          set -u
+          for i in $(seq 1 30); do
+            sleep 10
+            RESULT=$(gh run list --repo "$TARGET_REPO" --workflow Deploy --limit 5 \
+              --json status,conclusion,headSha \
+              --jq ".[] | select(.headSha == \"$NEW_SHA\") | \"\(.status)/\(.conclusion)\"" | head -n 1)
+            echo "Deploy run for $NEW_SHA: ${RESULT:-not started yet}"
+            case "$RESULT" in
+              completed/success) echo "Auto-deploy is live."; exit 0 ;;
+              completed/*) echo "First deploy failed: $RESULT"; exit 1 ;;
+            esac
+          done
+          echo "Timed out waiting for the Deploy run; check the target repo's Actions tab."
+          exit 1
