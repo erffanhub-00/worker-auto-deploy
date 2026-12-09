@@ -1,0 +1,15 @@
+version: 2
+updates:
+  # Keeps the actions/* major tags (and any future SHA pins) current via
+  # reviewed pull requests instead of silent tag drift.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"

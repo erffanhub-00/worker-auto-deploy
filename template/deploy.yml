@@ -2,6 +2,12 @@
 # (or onboard the repo with one run of setup.yml instead — see README.md)
 # Only change the gate and d1-database lines; leave the rest alone.
 # The paths list means docs-only pushes (README etc.) trigger no deploy.
+#
+# The reusable workflow is pinned to a full commit SHA (not @main) and
+# receives only the two named Cloudflare secrets (not `secrets: inherit`),
+# so a change in worker-auto-deploy reaches this repo only when you
+# deliberately bump the SHA here. To bump: pick the new commit SHA in
+# worker-auto-deploy, replace it below, and push a code change to test.
 
 name: Deploy
 
@@ -19,15 +25,20 @@ on:
       # - 'public/**'
       # - 'tests/**'
 
+permissions:
+  contents: read
+
 jobs:
   deploy:
-    uses: erffanhub-00/worker-auto-deploy/.github/workflows/deploy-worker.yml@main
+    uses: erffanhub-00/worker-auto-deploy/.github/workflows/deploy-worker.yml@8e911f56152a6a3784196761ad6a3e73dd995fc6
     with:
       node-version: '24'
-      # gate: command that must pass before deploy, e.g. "npm test".
+      # gate: "npm test" or "npm run <script>" parts joined by " && ".
       # Delete this line if the repo has no tests or typecheck.
-      gate: npm test
+      gate: 'npm test'
       # d1-database: D1 database name, only if the worker uses D1.
       # Delete this line if the worker has no D1.
-      # d1-database: my-database
-    secrets: inherit
+      # d1-database: 'my-database'
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
