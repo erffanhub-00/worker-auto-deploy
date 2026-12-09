@@ -2,8 +2,9 @@
 
 > [فارسی](README_fa.md)
 
-One shared deploy flow for all your Cloudflare Workers. Push to `main` → the worker
-deploys itself. Onboarding a new repo takes one workflow run — no local setup, no
+One shared deploy flow for all your Cloudflare Workers. Push a code change to
+`main` → the worker deploys itself. A docs-only push deploys nothing.
+Onboarding a new repo takes one workflow run — no local setup, no
 `wrangler deploy` by hand.
 
 ## How it works
@@ -20,7 +21,8 @@ deploys itself. Onboarding a new repo takes one workflow run — no local setup,
   two Cloudflare secrets, and waits for the first Deploy run to go green.
 - **`template/deploy.yml`** — the same caller file, for adding a repo by hand.
 
-After setup, every push to `main` in that repo deploys it automatically.
+After setup, every code push to `main` in that repo deploys it automatically.
+A push that only changes docs (README etc.) triggers no deploy at all.
 
 ## What it never touches
 
@@ -53,8 +55,9 @@ Fork this repo (or use it as-is), then add these under
 3. Run it and wait. It pushes the caller file, sets the secrets, and waits for the
    first Deploy run. Green means the repo is live on auto-deploy.
 
-From then on: push to `main` → Deploy runs → worker updates at
-`https://<worker-name>.<your-subdomain>.workers.dev`.
+From then on: push a code change to `main` → Deploy runs → worker updates at
+`https://<worker-name>.<your-subdomain>.workers.dev`. Docs-only pushes are
+ignored by the caller's path filter.
 
 ## Requirements for a repo
 
@@ -69,7 +72,7 @@ From then on: push to `main` → Deploy runs → worker updates at
 1. Copy `template/deploy.yml` to `.github/workflows/deploy.yml` in the repo and
    set `gate` / `d1-database` (delete the lines you don't need).
 2. Add `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` to that repo's Actions secrets.
-3. Push to `main`.
+3. Push a code change to `main` (a docs-only push will not deploy).
 
 ## If a Deploy run goes red
 
@@ -99,7 +102,6 @@ MIT — see [LICENSE](LICENSE).
 ---
 
 ## Me
-
 [![Telegram](https://img.shields.io/badge/Telegram-erffan__hub-blue?style=for-the-badge&logo=telegram)](https://t.me/erffan_hub)
 [![Twitter](https://img.shields.io/badge/Twitter-@Erffanhub__00-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/Erffanhub_00)
 [![Gist](https://img.shields.io/badge/Gist-Profile-000000?style=for-the-badge&logo=github)](https://gist.github.com/erffanhub-00)

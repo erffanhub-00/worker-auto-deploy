@@ -2,9 +2,9 @@
 
 > [English](README.md)
 
-یه جریان دیپلوی مشترک برای همه ورکرهای کلودفلر. پوش به `main` ← ورکر خودش دیپلوی
-می‌شه. اضافه کردن یه ریپوی تازه فقط یه اجرای ورک‌فلوئه — بدون نصب چیزی، بدون
-`wrangler deploy` دستی.
+یه جریان دیپلوی مشترک برای همه ورکرهای کلودفلر. پوش کد به `main` ← ورکر خودش
+دیپلوی می‌شه. پوشی که فقط مستندات رو عوض کنه هیچ دیپلویی نداره. اضافه کردن یه
+ریپوی تازه فقط یه اجرای ورک‌فلوئه — بدون نصب چیزی، بدون `wrangler deploy` دستی.
 
 ## چطور کار می‌کنه
 
@@ -19,7 +19,8 @@
   می‌نویسه، دو تا Secret کلودفلر رو می‌ذاره، و صبر می‌کنه تا اولین Deploy سبز بشه.
 - **`template/deploy.yml`** — همون فایل caller، برای وقتی که بخوای دستی اضافه کنی.
 
-بعد از راه‌اندازی، هر پوش به `main` اون ریپو خودش دیپلوی می‌شه.
+بعد از راه‌اندازی، هر پوش کد به `main` اون ریپو خودش دیپلوی می‌شه. پوشی که
+فقط مستندات (مثل README) رو عوض کنه اصلاً دیپلوی راه نمی‌ندازه.
 
 ## به چی دست نمی‌زنه
 
@@ -52,8 +53,9 @@
 3. اجراش کن و صبر کن. فایل caller رو پوش می‌کنه، Secretها رو می‌ذاره، و منتظر اولین
    Deploy می‌مونه. سبز که شد یعنی ریپو روی دیپلوی خودکاره.
 
-از اون به بعد: پوش به `main` ← Deploy اجرا می‌شه ← ورکر آپدیت می‌شه روی
-`https://<worker-name>.<your-subdomain>.workers.dev`.
+از اون به بعد: پوش کد به `main` ← Deploy اجرا می‌شه ← ورکر آپدیت می‌شه روی
+`https://<worker-name>.<your-subdomain>.workers.dev`. پوش‌های فقط‌مستندات با
+فیلتر مسیر caller نادیده گرفته می‌شن.
 
 ## ریپو چی لازم داره
 
@@ -68,7 +70,7 @@
 1. `template/deploy.yml` رو کپی کن به `.github/workflows/deploy.yml` تو ریپو و
    `gate` / `d1-database` رو تنظیم کن (خط‌هایی که لازم نداری رو پاک کن).
 2. `CLOUDFLARE_API_TOKEN` و `CLOUDFLARE_ACCOUNT_ID` رو تو Secrets همون ریپو بذار.
-3. پوش به `main`.
+3. یه تغییر کد به `main` پوش کن (پوش فقط‌مستندات دیپلوی نمی‌شه).
 
 ## اگه Deploy قرمز شد
 
@@ -98,7 +100,6 @@ MIT — فایل [LICENSE](LICENSE) را ببینید.
 ---
 
 ## Me
-
 [![Telegram](https://img.shields.io/badge/Telegram-erffan__hub-blue?style=for-the-badge&logo=telegram)](https://t.me/erffan_hub)
 [![Twitter](https://img.shields.io/badge/Twitter-@Erffanhub__00-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/Erffanhub_00)
 [![Gist](https://img.shields.io/badge/Gist-Profile-000000?style=for-the-badge&logo=github)](https://gist.github.com/erffanhub-00)
