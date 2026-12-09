@@ -9,11 +9,34 @@ name: Setup auto-deploy for a repo
 # command whose npm script does not exist in the target's package.json.
 # The caller it writes only triggers on code changes (src, wrangler.toml,
 # package files, migrations/public/tests when they exist) — a README-only
-# push does not deploy anything.
+# push does not deploy anything. The caller pins the reusable workflow to
+# a full commit SHA and passes only the two named Cloudflare secrets.
 #
 # One-time secrets in THIS repo (Settings -> Secrets and variables -> Actions):
-#   SETUP_GITHUB_TOKEN    classic PAT, scopes: repo + workflow
-#                         (writes the caller file and the secrets into the target repo)
+#   SETUP_GITHUB_TOKEN    Fine-grained PAT (preferred), NOT a classic token:
+#                         - Resource owner: the account/org that owns the
+#                           target repos.
+#                         - Repository access: "Only select repositories",
+#                           listing only the Worker repos to onboard. Add a
+#                           repo to the token before running setup for it.
+#                         - Repository permissions (least privilege):
+#                           Contents: Read and write (push the caller file),
+#                           Workflows: Read and write (caller lives in
+#                           .github/workflows), Secrets: Read and write
+#                           (set the two Cloudflare secrets), Actions: Read
+#                           (wait for the first Deploy run). Metadata: Read
+#                           is added by GitHub automatically. Nothing else.
+#                         - Expiration: set the shortest practical expiry
+#                           (30-90 days), never "No expiration". Rotate
+#                           before it expires: create a new token, update
+#                           this secret, then revoke the old token.
+#                         Classic PAT fallback ONLY if a fine-grained token
+#                         cannot write secrets/workflows for your account or
+#                         org: scopes repo + workflow, still with an
+#                         expiration date and the same rotation. A classic
+#                         token reaches every repo you can access, so treat
+#                         it as strictly worse and revoke it when done if
+#                         you only needed it once.
 #   CLOUDFLARE_API_TOKEN  API token, Account: Workers Scripts Edit + D1 Edit,
 #                         scoped to your Cloudflare account
 #   CLOUDFLARE_ACCOUNT_ID your Cloudflare account ID
@@ -28,7 +51,7 @@ on:
         required: true
         type: string
       gate:
-        description: 'Gate command, blank = no gate (e.g. npm test)'
+        description: 'Gate: "npm test" / "npm run <script>" joined by &&, blank = no gate'
         required: false
         default: 'npm test'
         type: string
@@ -38,16 +61,36 @@ on:
         default: ''
         type: string
 
+# The built-in GITHUB_TOKEN needs no write access: all writes to the target
+# repo go through the scoped SETUP_GITHUB_TOKEN PAT above.
+permissions:
+  contents: read
+
 jobs:
   setup:
     runs-on: ubuntu-latest
     steps:
-      - name: Validate input
+      - name: Validate inputs
+        env:
+          TARGET_REPO: ${{ inputs.repo }}
+          GATE: ${{ inputs.gate }}
+          D1: ${{ inputs.d1-database }}
         run: |
-          case "${{ inputs.repo }}" in
-            */*) ;;
-            *) echo "repo must be owner/name, e.g. erffanhub-00/my-worker"; exit 1 ;;
-          esac
+          set -euo pipefail
+          if ! [[ "$TARGET_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] \
+              || [[ "$TARGET_REPO" == *".."* ]]; then
+            echo "repo must be owner/name using only [A-Za-z0-9_.-], e.g. erffanhub-00/my-worker"
+            exit 1
+          fi
+          gate_re='^npm (test|run [A-Za-z0-9:_-]+)( && npm (test|run [A-Za-z0-9:_-]+))*$'
+          if [ -n "$GATE" ] && ! [[ "$GATE" =~ $gate_re ]]; then
+            echo "gate must be 'npm test' or 'npm run <script>' parts joined by ' && '"
+            exit 1
+          fi
+          if [ -n "$D1" ] && ! [[ "$D1" =~ ^[A-Za-z0-9_-]+$ ]]; then
+            echo "d1-database must match ^[A-Za-z0-9_-]+$"
+            exit 1
+          fi
 
       - name: Add caller file and secrets
         env:
@@ -59,16 +102,40 @@ jobs:
           D1: ${{ inputs.d1-database }}
         run: |
           set -euo pipefail
-          # Trim accidental spaces in the inputs.
-          TARGET_REPO="$(echo "$TARGET_REPO" | tr -d '[:space:]')"
-          GATE="$(echo "$GATE" | sed 's/^ *//;s/ *$//')"
-          D1="$(echo "$D1" | tr -d '[:space:]')"
+          # Re-validate here too: this step clones, pushes and sets secrets,
+          # so it must not trust that an earlier step already checked.
+          if ! [[ "$TARGET_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] \
+              || [[ "$TARGET_REPO" == *".."* ]]; then
+            echo "repo must be owner/name using only [A-Za-z0-9_.-]"
+            exit 1
+          fi
+          gate_re='^npm (test|run [A-Za-z0-9:_-]+)( && npm (test|run [A-Za-z0-9:_-]+))*$'
+          if [ -n "$GATE" ] && ! [[ "$GATE" =~ $gate_re ]]; then
+            echo "gate must be 'npm test' or 'npm run <script>' parts joined by ' && '"
+            exit 1
+          fi
+          if [ -n "$D1" ] && ! [[ "$D1" =~ ^[A-Za-z0-9_-]+$ ]]; then
+            echo "d1-database must match ^[A-Za-z0-9_-]+$"
+            exit 1
+          fi
           if [ -z "$GH_TOKEN" ] || [ -z "$CF_TOKEN" ] || [ -z "$CF_ACCOUNT" ]; then
             echo "One of the one-time secrets (SETUP_GITHUB_TOKEN, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID) is missing in worker-auto-deploy."
             exit 1
           fi
+
+          # Authenticate git via a temporary askpass helper that reads the
+          # token from the environment. The token never appears in the
+          # clone URL, in target/.git/config, or in a command line. The
+          # helper and the clone are removed on exit, success or failure.
+          ASKPASS="$(mktemp)"
+          chmod 700 "$ASKPASS"
+          printf '%s\n' '#!/bin/sh' 'printf %s "$GH_TOKEN"' > "$ASKPASS"
+          trap 'rm -f "$ASKPASS"; rm -rf "$GITHUB_WORKSPACE/target"' EXIT
+          export GIT_ASKPASS="$ASKPASS"
+          export GIT_TERMINAL_PROMPT=0
+
           rm -rf target
-          git clone --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${TARGET_REPO}.git" target
+          git clone --depth 1 "https://x-access-token@github.com/${TARGET_REPO}.git" target
           cd target
 
           # The caller watches main; refuse repos whose default branch is not main.
@@ -99,6 +166,8 @@ jobs:
           fi
 
           # Refuse a gate whose npm script does not exist in package.json.
+          # The gate format was allowlist-validated above; every part must
+          # resolve to a real script here.
           if [ -n "$GATE" ]; then
             python3 - "$GATE" <<'PYEOF'
           import json, re, sys
@@ -108,10 +177,13 @@ jobs:
           except Exception as e:
               print(f"cannot read package.json: {e}"); sys.exit(1)
           missing = []
-          for part in gate.split('&&'):
-              m = re.match(r'npm\s+(?:run\s+)?([A-Za-z0-9:_-]+)', part.strip())
-              if m and m.group(1) not in scripts:
-                  missing.append(m.group(1))
+          for part in gate.split(' && '):
+              m = re.fullmatch(r'npm (?:test|run ([A-Za-z0-9:_-]+))', part)
+              if not m:
+                  print(f"gate part not allowed: {part!r}"); sys.exit(1)
+              name = m.group(1) or 'test'
+              if name not in scripts:
+                  missing.append(name)
           if missing:
               print(f"gate script(s) missing from package.json: {', '.join(missing)}")
               sys.exit(1)
@@ -133,6 +205,11 @@ jobs:
           git config user.name "worker-auto-deploy"
           git config user.email "worker-auto-deploy@users.noreply.github.com"
           mkdir -p .github/workflows
+          # Generated values are single-quoted YAML scalars (with internal
+          # single quotes doubled) on top of the allowlist validation, so
+          # no input can break out into extra YAML structure. The reusable
+          # workflow is pinned to a full commit SHA and receives only the
+          # two named Cloudflare secrets.
           {
             echo "name: Deploy"
             echo ""
@@ -140,24 +217,33 @@ jobs:
             echo "  push:"
             echo "    branches: [main]"
             echo "    paths:"
-            for p in "${PATHS[@]}"; do echo "      - '$p'"; done
+            for p in "${PATHS[@]}"; do printf "      - '%s'\n" "${p//\'/\'\'}"; done
+            echo ""
+            echo "permissions:"
+            echo "  contents: read"
             echo ""
             echo "jobs:"
             echo "  deploy:"
-            echo "    uses: erffanhub-00/worker-auto-deploy/.github/workflows/deploy-worker.yml@main"
+            echo "    uses: erffanhub-00/worker-auto-deploy/.github/workflows/deploy-worker.yml@8e911f56152a6a3784196761ad6a3e73dd995fc6"
             echo "    with:"
             echo "      node-version: '24'"
-            if [ -n "$GATE" ]; then echo "      gate: $GATE"; fi
-            if [ -n "$D1" ]; then echo "      d1-database: $D1"; fi
-            echo "    secrets: inherit"
+            if [ -n "$GATE" ]; then printf "      gate: '%s'\n" "${GATE//\'/\'\'}"; fi
+            if [ -n "$D1" ]; then printf "      d1-database: '%s'\n" "${D1//\'/\'\'}"; fi
+            echo "    secrets:"
+            # The $ is split from {{ so Actions does not substitute the
+            # secret value into this script; the generated caller must
+            # contain the expression itself, not the secret.
+            printf '%s\n' '      CLOUDFLARE_API_TOKEN: $''{{ secrets.CLOUDFLARE_API_TOKEN }}'
+            printf '%s\n' '      CLOUDFLARE_ACCOUNT_ID: $''{{ secrets.CLOUDFLARE_ACCOUNT_ID }}'
           } > .github/workflows/deploy.yml
           git add .github/workflows/deploy.yml
           git commit -m "Add auto-deploy workflow" || echo "caller file unchanged"
           git push origin main
           echo "NEW_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           cd ..
-          gh secret set CLOUDFLARE_API_TOKEN --repo "$TARGET_REPO" --body "$CF_TOKEN"
-          gh secret set CLOUDFLARE_ACCOUNT_ID --repo "$TARGET_REPO" --body "$CF_ACCOUNT"
+          # Secret values go over stdin, not argv.
+          printf %s "$CF_TOKEN" | gh secret set CLOUDFLARE_API_TOKEN --repo "$TARGET_REPO"
+          printf %s "$CF_ACCOUNT" | gh secret set CLOUDFLARE_ACCOUNT_ID --repo "$TARGET_REPO"
           echo "Caller file pushed and secrets set."
 
       - name: Wait for the first Deploy run
@@ -166,11 +252,22 @@ jobs:
           TARGET_REPO: ${{ inputs.repo }}
         run: |
           set -u
+          if ! [[ "$TARGET_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] \
+              || [[ "$TARGET_REPO" == *".."* ]]; then
+            echo "repo must be owner/name using only [A-Za-z0-9_.-]"
+            exit 1
+          fi
+          if ! [[ "${NEW_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "NEW_SHA is not a full commit SHA; cannot match the Deploy run."
+            exit 1
+          fi
           for i in $(seq 1 30); do
             sleep 10
             RESULT=$(gh run list --repo "$TARGET_REPO" --workflow Deploy --limit 5 \
               --json status,conclusion,headSha \
-              --jq ".[] | select(.headSha == \"$NEW_SHA\") | \"\(.status)/\(.conclusion)\"" | head -n 1)
+              | jq -r --arg sha "$NEW_SHA" \
+                  '.[] | select(.headSha == $sha) | "\(.status)/\(.conclusion)"' \
+              | head -n 1)
             echo "Deploy run for $NEW_SHA: ${RESULT:-not started yet}"
             case "$RESULT" in
               completed/success) echo "Auto-deploy is live."; exit 0 ;;
