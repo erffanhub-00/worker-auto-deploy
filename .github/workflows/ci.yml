@@ -1,0 +1,68 @@
+name: CI
+
+# Self-check for this repo: every workflow/template file must be valid
+# YAML, and every embedded shell script must pass `bash -n`. This repo
+# deploys other repos, so a syntax error here must fail loudly here
+# first — not inside someone else's Deploy run.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install PyYAML
+        run: python3 -m pip install --quiet pyyaml
+
+      - name: Validate YAML and shell snippets
+        run: |
+          python3 <<'PYEOF'
+          import glob
+          import re
+          import subprocess
+          import sys
+
+          import yaml
+
+          files = sorted(
+              glob.glob(".github/workflows/*.yml") + glob.glob("template/*.yml")
+          )
+          if not files:
+              print("no workflow files found")
+              sys.exit(1)
+
+          failures = []
+          for path in files:
+              with open(path, encoding="utf-8") as fh:
+                  doc = yaml.safe_load(fh)
+              print(f"YAML ok: {path}")
+              jobs = (doc or {}).get("jobs") or {}
+              for job_name, job in jobs.items():
+                  for step in (job or {}).get("steps") or []:
+                      script = (step or {}).get("run")
+                      if not script:
+                          continue
+                      # GitHub expressions are not shell; blank them out
+                      # before the syntax check.
+                      cleaned = re.sub(r"\$\{\{.*?\}\}", "GITHUB_EXPR", script,
+                                       flags=re.S)
+                      proc = subprocess.run(
+                          ["bash", "-n"], input=cleaned, text=True,
+                          capture_output=True)
+                      label = f"{path} :: {job_name} :: {step.get('name', 'run')}"
+                      if proc.returncode != 0:
+                          failures.append(label)
+                          print(f"SHELL FAIL: {label}\n{proc.stderr}")
+                      else:
+                          print(f"shell ok: {label}")
+
+          if failures:
+              print(f"{len(failures)} shell snippet(s) failed bash -n")
+              sys.exit(1)
+          print("all workflow YAML and shell snippets are valid")
+          PYEOF
