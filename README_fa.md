@@ -1,3 +1,5 @@
+![Worker Auto-Deploy](assets/banner-jellykit.svg)
+
 # worker-auto-deploy
 
 > [English](README.md)
